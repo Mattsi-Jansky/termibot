@@ -17,5 +17,5 @@ async-trait = "0.1.88"
 mockall = "0.15.0"
 
 [dev-dependencies]
-serial_test = "2.0.0"
+serial_test = "4.0.1"
 tracing-test = "0.2.5"
