@@ -21,7 +21,7 @@ futures-util = { version = "0.3.31", features = ["sink", "std"] }
 serde_with = "3.12.0"
 tracing = "0.1.41"
 secrecy = "0.8.0"
-mockall = "0.12.1"
+mockall = "0.15.0"
 rvstruct = "0.3.2"
 builder-pattern = "0.4.2"
 async-timer = "0.7.4"

@@ -24,4 +24,4 @@ karma = { path = "../karma" }
 
 [dev-dependencies]
 futures-locks = "0.7.1"
-mockall = "0.12.1"
+mockall = "0.15.0"
