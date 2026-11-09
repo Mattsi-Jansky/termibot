@@ -11,7 +11,7 @@ use mockall::automock;
 use models::http_response::HttpApiResponse;
 use reqwest::Client;
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware, RequestBuilder};
-use secrecy::{ExposeSecret, Secret};
+use secrecy::{ExposeSecret, SecretString};
 use serde_json::{json, Value};
 use tracing::info;
 use url::Url;
@@ -55,16 +55,16 @@ pub trait SlackClient {
 /// A client for talking to the Slack API
 #[derive(Debug)]
 pub struct ReqwestSlackClient {
-    bot_token: Secret<String>,
-    app_token: Secret<String>,
+    bot_token: SecretString,
+    app_token: SecretString,
     http: ClientWithMiddleware,
 }
 
 impl ReqwestSlackClient {
     pub fn new(bot_token: &str, app_token: &str) -> ReqwestSlackClient {
         ReqwestSlackClient {
-            bot_token: Secret::new(String::from(bot_token)),
-            app_token: Secret::new(String::from(app_token)),
+            bot_token: SecretString::from(bot_token),
+            app_token: SecretString::from(app_token),
             http: ClientBuilder::new(Client::new())
                 .with(RateLimitingMiddleware::new())
                 .build(),
@@ -77,8 +77,8 @@ impl ReqwestSlackClient {
         client: ClientWithMiddleware,
     ) -> ReqwestSlackClient {
         ReqwestSlackClient {
-            bot_token: Secret::new(String::from(bot_token)),
-            app_token: Secret::new(String::from(app_token)),
+            bot_token: SecretString::from(bot_token),
+            app_token: SecretString::from(app_token),
             http: client,
         }
     }

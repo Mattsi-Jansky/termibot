@@ -20,7 +20,7 @@ url = "2.5.0"
 futures-util = { version = "0.3.31", features = ["sink", "std"] }
 serde_with = "3.12.0"
 tracing = "0.1.41"
-secrecy = "0.8.0"
+secrecy = "0.10.3"
 mockall = "0.15.0"
 rvstruct = "0.3.2"
 builder-pattern = "0.4.2"
