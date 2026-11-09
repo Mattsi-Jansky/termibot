@@ -4,7 +4,7 @@ use config_file::FromConfigFile;
 use lazy_static::lazy_static;
 use regex::Regex;
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
-use rvcr::{VCRMiddleware, VCRMode};
+use reqwest_vcr::{VCRMiddleware, VCRMode};
 use serde::Deserialize;
 use std::fs;
 use std::path::Path;
