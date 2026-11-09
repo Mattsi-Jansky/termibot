@@ -34,11 +34,11 @@ async fn should_initiate_socket_mode_connection() {
     let websocket_server = async move {
         let mut stream = start_websocket_server().await;
         stream
-            .send(Message::Text(String::from(FAKE_HELLO_MESSAGE)))
+            .send(Message::Text(FAKE_HELLO_MESSAGE.into()))
             .await
             .unwrap();
         stream
-            .send(Message::Text(String::from(FAKE_SLACK_TEXT_MESSAGE)))
+            .send(Message::Text(FAKE_SLACK_TEXT_MESSAGE.into()))
             .await
             .unwrap();
     };
@@ -94,11 +94,11 @@ async fn should_send_acknowledgement_of_event_messages() {
     let websocket_server = async move {
         let mut stream = start_websocket_server().await;
         stream
-            .send(Message::Text(String::from(FAKE_HELLO_MESSAGE)))
+            .send(Message::Text(FAKE_HELLO_MESSAGE.into()))
             .await
             .unwrap();
         stream
-            .send(Message::Text(String::from(FAKE_SLACK_TEXT_MESSAGE)))
+            .send(Message::Text(FAKE_SLACK_TEXT_MESSAGE.into()))
             .await
             .unwrap();
         let result = stream.next().await.unwrap();
@@ -119,7 +119,7 @@ async fn should_send_acknowledgement_of_event_messages() {
     let acknowledgement = rx.await.unwrap();
     assert_eq!(
         acknowledgement.unwrap(),
-        Message::Text("{\"envelope_id\":\"fake-enve-lope-i-d\"}".to_string())
+        Message::Text("{\"envelope_id\":\"fake-enve-lope-i-d\"}".into())
     );
     handle.abort();
 }

@@ -73,7 +73,7 @@ impl TungsteniteSocketModeListener {
         client: Arc<dyn SlackClient + Send + Sync>,
     ) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>, SlackClientError> {
         let url = client.get_websocket_url().await?;
-        let (stream, _) = connect_async(url).await?;
+        let (stream, _) = connect_async(url.as_str()).await?;
         Ok(stream)
     }
 
@@ -82,7 +82,7 @@ impl TungsteniteSocketModeListener {
 
         if message.is_ping() {
             self.stream
-                .send(Message::Pong("Pong from slackbot".to_string().into_bytes()))
+                .send(Message::Pong("Pong from slackbot".into()))
                 .await
                 .unwrap();
             Irrelevant
@@ -132,7 +132,7 @@ impl TungsteniteSocketModeListener {
     async fn send_ack(&mut self, envelope_id: &String) {
         self.stream
             .send(Message::Text(
-                json!({ "envelope_id": envelope_id }).to_string(),
+                json!({ "envelope_id": envelope_id }).to_string().into(),
             ))
             .await
             .unwrap();
