@@ -350,7 +350,7 @@ mod tests {
     fn preview(json: Value) -> Preview {
         Preview::new(
             &post(json),
-            &PostLink::find_in("https://mastodon.social/@sam/111").unwrap(),
+            &PostLink::find_all_in("https://mastodon.social/@sam/111").remove(0),
         )
     }
 
@@ -416,7 +416,7 @@ mod tests {
         quoted["content"] = json!(format!("{QUOTE_FALLBACK}<p>The original</p>"));
         let preview = Preview::for_quoted_post(
             &post(quoted),
-            &PostLink::find_in("https://mastodon.social/@sam/111").unwrap(),
+            &PostLink::find_all_in("https://mastodon.social/@sam/111").remove(0),
         );
 
         assert!(section_text(&preview.message()).starts_with("> RE: "));
@@ -427,7 +427,7 @@ mod tests {
         let quoted = post(quoted_post_json());
         let preview = Preview::for_quoted_post(
             &quoted,
-            &PostLink::find_in("https://mastodon.social/@sam/111").unwrap(),
+            &PostLink::find_all_in("https://mastodon.social/@sam/111").remove(0),
         );
         let label = ContextElement::markdown("↳ Quoted post by");
         let author = ContextElement::markdown(&format!(
@@ -705,10 +705,10 @@ mod tests {
     fn real_video_post_is_previewed_as_a_card() {
         let preview = Preview::new(
             &real_video_post(),
-            &PostLink::find_in(
+            &PostLink::find_all_in(
                 "https://front-end.social/@jaffathecake@mastodon.social/116645868006890634",
             )
-            .unwrap(),
+            .remove(0),
         );
 
         assert_eq!(
@@ -792,7 +792,8 @@ mod tests {
     fn real_post_is_previewed_with_its_text_and_image() {
         let preview = Preview::new(
             &real_post(),
-            &PostLink::find_in("https://mastodon.social/@Mastodon/116929144390213579").unwrap(),
+            &PostLink::find_all_in("https://mastodon.social/@Mastodon/116929144390213579")
+                .remove(0),
         );
         let message = preview.message();
         let text = section_text(&message);

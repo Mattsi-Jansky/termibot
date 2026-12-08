@@ -15,6 +15,8 @@ use framework::dependencies::Dependencies;
 use framework::plugins::Plugin;
 use tracing::{debug, info, warn};
 
+const MAX_LINKS_PREVIEWED: usize = 5;
+
 pub struct MastodonPlugin;
 
 #[async_trait]
@@ -23,20 +25,38 @@ impl Plugin for MastodonPlugin {
         let Event::Message(message) = event else {
             return vec![];
         };
-        let Some(link) = message.text.as_deref().and_then(PostLink::find_in) else {
+        let links = PostLink::find_all_in(message.text.as_deref().unwrap_or_default());
+        if links.is_empty() {
             return vec![];
-        };
+        }
         let Some(http) = dependencies.get_dyn::<reqwest::Client>() else {
-            warn!("No HTTP client to fetch {} with", link.url);
+            warn!("No HTTP client to fetch Mastodon posts with");
             return vec![];
         };
 
         let api = HttpMastodonApi::new(http.read().await.as_ref().clone());
-        preview_messages(message, &link, &api).await
+        preview_messages(message, &links, &api).await
     }
 }
 
 async fn preview_messages(
+    message: &MessageEvent,
+    links: &[PostLink],
+    api: &dyn MastodonApi,
+) -> Vec<Action> {
+    let mut previews = vec![];
+    for link in links.iter().take(MAX_LINKS_PREVIEWED) {
+        previews.extend(previews_of_post(message, link, api).await);
+    }
+
+    if previews.len() > 1 {
+        vec![Action::InOrder(previews)]
+    } else {
+        previews
+    }
+}
+
+async fn previews_of_post(
     message: &MessageEvent,
     link: &PostLink,
     api: &dyn MastodonApi,
@@ -48,19 +68,11 @@ async fn preview_messages(
             return vec![];
         }
     };
-    let preview_of_post = preview_message(message, &Preview::new(&post, link), api).await;
-
-    match post.quoted_post() {
-        Some(quoted) => {
-            let preview_of_quoted_post =
-                preview_message(message, &Preview::for_quoted_post(quoted, link), api).await;
-            vec![Action::InOrder(vec![
-                preview_of_post,
-                preview_of_quoted_post,
-            ])]
-        }
-        None => vec![preview_of_post],
+    let mut previews = vec![preview_message(message, &Preview::new(&post, link), api).await];
+    if let Some(quoted) = post.quoted_post() {
+        previews.push(preview_message(message, &Preview::for_quoted_post(quoted, link), api).await);
     }
+    previews
 }
 
 async fn preview_message(
@@ -130,6 +142,7 @@ mod tests {
     use crate::plugins::mastodon::post::test_data::{
         post, post_json, post_quoting, quoted_post_json,
     };
+    use crate::plugins::mastodon::post::Post;
     use client::models::message_id::MessageId;
     use framework::dependencies::DependenciesBuilder;
     use serde_json::{json, Value};
@@ -156,7 +169,7 @@ mod tests {
     }
 
     fn link() -> PostLink {
-        PostLink::find_in("https://mastodon.social/@sam/111").unwrap()
+        PostLink::find_all_in("https://mastodon.social/@sam/111").remove(0)
     }
 
     #[tokio::test]
@@ -182,7 +195,7 @@ mod tests {
             .returning(|_| Ok(b"cat pixels".to_vec()));
         let event = message_event("look <https://mastodon.social/@sam/111>");
 
-        let actions = preview_messages(&event, &link(), &api).await;
+        let actions = preview_messages(&event, &[link()], &api).await;
 
         let preview = Preview::new(&post(post_with_image()), &link());
         assert_eq!(
@@ -244,7 +257,7 @@ mod tests {
         api.expect_fetch_post().returning(move |_| Ok(quote_post()));
         let event = message_event("look <https://mastodon.social/@sam/111>");
 
-        let actions = preview_messages(&event, &link(), &api).await;
+        let actions = preview_messages(&event, &[link()], &api).await;
 
         let post = quote_post();
         let preview = Preview::new(&post, &link());
@@ -273,7 +286,7 @@ mod tests {
             )))
         });
 
-        let actions = preview_messages(&message_event("ignored"), &link(), &api).await;
+        let actions = preview_messages(&message_event("ignored"), &[link()], &api).await;
 
         assert!(matches!(&actions[..], [Action::FirstSuccessful(_)]));
     }
@@ -284,9 +297,113 @@ mod tests {
         api.expect_fetch_post()
             .returning(|_| Err(FetchError("Not a Mastodon post".to_string())));
 
-        let actions = preview_messages(&message_event("ignored"), &link(), &api).await;
+        let actions = preview_messages(&message_event("ignored"), &[link()], &api).await;
 
         assert!(actions.is_empty());
+    }
+
+    fn link_to(id: &str) -> PostLink {
+        PostLink::find_all_in(&format!("https://mastodon.social/@sam/{id}")).remove(0)
+    }
+
+    fn post_saying(text: &str) -> Post {
+        let mut json = post_json();
+        json["content"] = json!(format!("<p>{text}</p>"));
+        post(json)
+    }
+
+    fn preview_without_images(event: &MessageEvent, preview: &Preview) -> Action {
+        Action::FirstSuccessful(vec![
+            preview_with_images(event, preview, vec![]),
+            text_only_preview(event, preview),
+        ])
+    }
+
+    #[tokio::test]
+    async fn every_linked_post_gets_a_preview_in_the_order_of_the_links() {
+        let mut api = MockMastodonApi::new();
+        api.expect_fetch_post()
+            .returning(|link| Ok(post_saying(&link.id)));
+        let event = message_event("ignored");
+        let links = [link_to("1"), link_to("2")];
+
+        let actions = preview_messages(&event, &links, &api).await;
+
+        assert_eq!(
+            actions,
+            vec![Action::InOrder(vec![
+                preview_without_images(&event, &Preview::new(&post_saying("1"), &links[0])),
+                preview_without_images(&event, &Preview::new(&post_saying("2"), &links[1])),
+            ])]
+        );
+    }
+
+    #[tokio::test]
+    async fn quoted_posts_are_previewed_before_the_next_linked_post() {
+        let quote_post = || {
+            post(post_quoting(
+                json!({"state": "accepted", "quoted_status": quoted_post_json()}),
+            ))
+        };
+        let mut api = MockMastodonApi::new();
+        api.expect_fetch_post()
+            .returning(move |link| match &link.id[..] {
+                "1" => Ok(quote_post()),
+                id => Ok(post_saying(id)),
+            });
+        let event = message_event("ignored");
+        let links = [link_to("1"), link_to("2")];
+
+        let actions = preview_messages(&event, &links, &api).await;
+
+        let post = quote_post();
+        assert_eq!(
+            actions,
+            vec![Action::InOrder(vec![
+                preview_without_images(&event, &Preview::new(&post, &links[0])),
+                preview_without_images(
+                    &event,
+                    &Preview::for_quoted_post(post.quoted_post().unwrap(), &links[0])
+                ),
+                preview_without_images(&event, &Preview::new(&post_saying("2"), &links[1])),
+            ])]
+        );
+    }
+
+    #[tokio::test]
+    async fn links_to_posts_that_cannot_be_fetched_are_left_out_of_the_previews() {
+        let mut api = MockMastodonApi::new();
+        api.expect_fetch_post()
+            .returning(|link| match &link.id[..] {
+                "2" => Err(FetchError("Not a Mastodon post".to_string())),
+                id => Ok(post_saying(id)),
+            });
+        let event = message_event("ignored");
+        let links = [link_to("1"), link_to("2"), link_to("3")];
+
+        let actions = preview_messages(&event, &links, &api).await;
+
+        assert_eq!(
+            actions,
+            vec![Action::InOrder(vec![
+                preview_without_images(&event, &Preview::new(&post_saying("1"), &links[0])),
+                preview_without_images(&event, &Preview::new(&post_saying("3"), &links[2])),
+            ])]
+        );
+    }
+
+    #[tokio::test]
+    async fn only_the_first_five_links_get_a_preview() {
+        let mut api = MockMastodonApi::new();
+        api.expect_fetch_post()
+            .withf(|link| link.id != "6")
+            .times(5)
+            .returning(|link| Ok(post_saying(&link.id)));
+        let links: Vec<PostLink> = (1..=6).map(|id| link_to(&id.to_string())).collect();
+
+        let actions = preview_messages(&message_event("ignored"), &links, &api).await;
+
+        assert!(matches!(&actions[..], [Action::InOrder(previews)] if previews.len() == 5));
     }
 
     #[tokio::test]
@@ -298,7 +415,7 @@ mod tests {
             .returning(|_| Err(FetchError("Response is too large".to_string())));
         let event = message_event("ignored");
 
-        let actions = preview_messages(&event, &link(), &api).await;
+        let actions = preview_messages(&event, &[link()], &api).await;
 
         let preview = Preview::new(&post(post_with_image()), &link());
         assert_eq!(
@@ -320,7 +437,7 @@ mod tests {
         api.expect_fetch_post()
             .returning(move |_| Ok(post(boost.clone())));
 
-        let actions = preview_messages(&message_event("ignored"), &link(), &api).await;
+        let actions = preview_messages(&message_event("ignored"), &[link()], &api).await;
 
         match &actions[..] {
             [Action::FirstSuccessful(alternatives)] => match alternatives.last().unwrap() {
