@@ -1,0 +1,5 @@
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0459", reason = "Needs sqlx 0.9, which needs Rust 1.94 on the Pi. The bot only opens its own database." },
+    { id = "RUSTSEC-2026-0543", reason = "Only reads the times of Mastodon posts linked in Slack, so a future flaw could only be exploited by a Slack member linking to a server they control." },
+]
